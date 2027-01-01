@@ -1,0 +1,27 @@
+name: Crear APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: unzip -o "$(ls Litematik-AI-v*.zip | sort -V | tail -1)" && cp -r Litematik-AI/. .
+      - run: printf "pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}\ndependencyResolutionManagement{repositories{google();mavenCentral();maven{url 'https://jitpack.io'}}}\nrootProject.name='LitematikAI'\ninclude ':app'\n" > settings.gradle
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.7', cache-read-only: false}
+      - name: Compilar
+        run: |
+          set -o pipefail
+          printf "buildscript{repositories{google();mavenCentral()};dependencies{classpath 'com.android.tools.build:gradle:8.5.2';classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0'}}\n" > build.gradle
+          gradle assembleDebug --stacktrace 2>&1 | tee log.txt
+      - name: Mostrar errores
+        if: failure()
+        run: grep -E -A3 "^e:|error:|What went wrong" log.txt | head -10 | sed 's/^/::error::/'
+      - uses: actions/upload-artifact@v4
+        with: {name: LitematikAI-APK, path: app/build/outputs/apk/debug/app-debug.apk}
